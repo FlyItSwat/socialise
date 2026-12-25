@@ -1,0 +1,10 @@
+{
+  "name": "Socialise",
+  "description": "Discover experiences. Make plans. Create memories together. An AI-powered, hyperlocal experience discovery platform.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

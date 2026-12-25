@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner profile document containing account identity and discovery location defaults.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-z0-9_\\.]+$" },
+        "bio": { "type": "string", "maxLength": 280 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "maxLength": 254 },
+        "onboardingCompleted": { "type": "boolean" },
+        "locationLabel": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "neighbourhood": { "type": "string", "maxLength": 80 },
+        "xpTotal": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "username", "onboardingCompleted", "city", "xpTotal", "createdAt", "updatedAt"]
+    },
+    "PublicUser": {
+      "title": "PublicUser",
+      "description": "Minimal public username index for friend discovery without exposing email or private fields.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-z0-9_\\.]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Onboarding and progressive personalisation preferences for the owner.",
+      "type": "object",
+      "properties": {
+        "interests": { "type": "array" },
+        "outingStyles": { "type": "array" },
+        "spontaneity": { "type": "string", "maxLength": 60 },
+        "budgetBand": { "type": "string", "maxLength": 40 },
+        "durationPref": { "type": "string", "maxLength": 40 },
+        "travelRadiusKm": { "type": "integer" },
+        "companyPref": { "type": "string", "maxLength": 40 },
+        "cuisines": { "type": "array" },
+        "dietary": { "type": "array" },
+        "noveltyPref": { "type": "string", "maxLength": 40 },
+        "privacyDefault": { "type": "string", "enum": ["private", "friends", "shared_album"] },
+        "notifications": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["interests", "outingStyles", "spontaneity", "budgetBand", "durationPref", "travelRadiusKm", "companyPref", "noveltyPref", "updatedAt"]
+    },
+    "SavedExperience": {
+      "title": "SavedExperience",
+      "description": "Compact reference to an experience saved by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "experienceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "neighbourhood": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "budgetLabel": { "type": "string", "maxLength": 60 },
+        "durationLabel": { "type": "string", "maxLength": 60 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "estimated", "curated_sample"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "experienceId", "title", "category", "city", "verificationStatus", "createdAt"]
+    },
+    "ExperienceFeedback": {
+      "title": "ExperienceFeedback",
+      "description": "Explicit user feedback signal for progressive personalisation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "experienceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["love", "not_interested", "too_expensive", "too_far", "already_visited", "more_like_this"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "experienceId", "type", "createdAt"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "User experience plan supporting solo, friend, or group outings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "experienceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "neighbourhood": { "type": "string", "maxLength": 80 },
+        "companyType": { "type": "string", "enum": ["solo", "friend", "group"] },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "proposed", "confirmed", "completed", "cancelled", "rescheduled"] },
+        "budgetEstimate": { "type": "string", "maxLength": 60 },
+        "durationLabel": { "type": "string", "maxLength": 60 },
+        "shareToken": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "proofStatus": { "type": "string", "enum": ["none", "self_reported", "evidence_submitted", "partner_verified"] },
+        "proofNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "experienceId", "title", "date", "time", "companyType", "status", "shareToken", "proofStatus", "createdAt", "updatedAt"]
+    },
+    "MemoryEntry": {
+      "title": "MemoryEntry",
+      "description": "Private-by-default personal experience journal memory.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "date": { "type": "string", "maxLength": 20 },
+        "locationLabel": { "type": "string", "maxLength": 120 },
+        "neighbourhood": { "type": "string", "maxLength": 80 },
+        "album": { "type": "string", "maxLength": 80 },
+        "privacy": { "type": "string", "enum": ["private", "friends", "shared_album"] },
+        "planId": { "type": "string", "maxLength": 128 },
+        "experienceId": { "type": "string", "maxLength": 128 },
+        "imageRef": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "date", "locationLabel", "album", "privacy", "createdAt", "updatedAt"]
+    },
+    "FriendConnection": {
+      "title": "FriendConnection",
+      "description": "User-managed friend list entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "friendUsername": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "friendDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "connected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "friendUsername", "friendDisplayName", "status", "createdAt"]
+    },
+    "FriendGroup": {
+      "title": "FriendGroup",
+      "description": "Existing friend group managed by the user with shared preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "memberUsernames": { "type": "array" },
+        "sharedInterests": { "type": "array" },
+        "budgetLimit": { "type": "string", "maxLength": 40 },
+        "dietaryNotes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "memberUsernames", "sharedInterests", "budgetLimit", "createdAt", "updatedAt"]
+    },
+    "XpLedgerEntry": {
+      "title": "XpLedgerEntry",
+      "description": "Immutable XP award record preventing duplicate rewards.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventKey": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "xpDelta": { "type": "integer" },
+        "proofStatus": { "type": "string", "enum": ["self_reported", "evidence_submitted", "partner_verified", "milestone"] },
+        "planId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "eventKey", "reason", "xpDelta", "proofStatus", "createdAt"]
+    },
+    "UserAchievement": {
+      "title": "UserAchievement",
+      "description": "Immutable unlocked achievement record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Write-only user safety or inaccuracy report.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["experience", "activity", "user"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner profile document."
+    },
+    "/publicUsers/{username}": {
+      "schema": { "$ref": "#/entities/PublicUser" },
+      "description": "Public username lookup table without PII."
+    },
+    "/users/{userId}/preferences/{docId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Owner personalisation and privacy preferences."
+    },
+    "/users/{userId}/saved/{saveId}": {
+      "schema": { "$ref": "#/entities/SavedExperience" },
+      "description": "Owner saved experiences."
+    },
+    "/users/{userId}/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/ExperienceFeedback" },
+      "description": "Owner experience feedback records."
+    },
+    "/users/{userId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/Plan" },
+      "description": "Owner experience plans."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryEntry" },
+      "description": "Owner private-by-default Memory Lane entries."
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendConnection" },
+      "description": "Owner friend list entries."
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/FriendGroup" },
+      "description": "Owner friend groups."
+    },
+    "/users/{userId}/xpLedger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/XpLedgerEntry" },
+      "description": "Immutable owner XP ledger entries."
+    },
+    "/users/{userId}/achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/UserAchievement" },
+      "description": "Immutable owner achievements."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Write-only safety and accuracy reports."
+    }
+  }
+}

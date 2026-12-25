@@ -1,0 +1,449 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isOptPersonality(data) {
+      return !('personality' in data) || (data.personality is map && data.personality.size() <= 16);
+    }
+
+    function pairReqId(uidA, uidB) {
+      let a = uidA.size() > 28 ? uidA[0:28] : uidA;
+      let b = uidB.size() > 28 ? uidB[0:28] : uidB;
+      return a < b ? ('fr_' + a + '_' + b) : ('fr_' + b + '_' + a);
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'username', 'onboardingCompleted', 'city', 'xpTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'photoUrl', 'email', 'whatsappNumber', 'onboardingCompleted', 'locationLabel', 'city', 'neighbourhood', 'xpTotal', 'personality', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32 && data.username.matches('^[a-z0-9_\\.]+$')
+        && isOptString(data, 'bio', 280)
+        && isOptString(data, 'photoUrl', 500)
+        && isOptString(data, 'email', 254)
+        && isOptString(data, 'whatsappNumber', 32)
+        && data.onboardingCompleted is bool
+        && isOptString(data, 'locationLabel', 120)
+        && data.city is string && data.city.size() <= 80
+        && isOptString(data, 'neighbourhood', 80)
+        && data.xpTotal is int && data.xpTotal >= 0 && data.xpTotal <= 100000
+        && isOptPersonality(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicUser(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'photoUrl', 'city', 'bio', 'personality', 'createdAt'])
+        && data.uid is string && data.uid == request.auth.uid
+        && data.username is string && data.username == username && data.username.size() >= 2 && data.username.size() <= 32
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isOptString(data, 'photoUrl', 500)
+        && isOptString(data, 'city', 80)
+        && isOptString(data, 'bio', 160)
+        && isOptPersonality(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendContact(data, userId) {
+      return data.keys().hasAll(['uid', 'whatsappNumber', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'whatsappNumber', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 32
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll(['fromUid', 'fromUsername', 'fromDisplayName', 'toUid', 'toUsername', 'toDisplayName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fromUid', 'fromUsername', 'fromDisplayName', 'fromPhotoUrl', 'fromCity', 'toUid', 'toUsername', 'toDisplayName', 'toPhotoUrl', 'toCity', 'status', 'createdAt', 'updatedAt'])
+        && data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128
+        && data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128
+        && data.fromUid != data.toUid
+        && data.fromUsername is string && data.fromUsername.size() >= 2 && data.fromUsername.size() <= 32
+        && data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 80
+        && isOptString(data, 'fromPhotoUrl', 500)
+        && isOptString(data, 'fromCity', 80)
+        && data.toUsername is string && data.toUsername.size() >= 2 && data.toUsername.size() <= 32
+        && data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 80
+        && isOptString(data, 'toPhotoUrl', 500)
+        && isOptString(data, 'toCity', 80)
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreferences(data) {
+      return data.keys().hasAll(['interests', 'outingStyles', 'spontaneity', 'budgetBand', 'durationPref', 'travelRadiusKm', 'companyPref', 'noveltyPref', 'updatedAt'])
+        && data.keys().hasOnly(['interests', 'outingStyles', 'spontaneity', 'budgetBand', 'durationPref', 'travelRadiusKm', 'companyPref', 'cuisines', 'dietary', 'noveltyPref', 'privacyDefault', 'notifications', 'updatedAt'])
+        && isBoundedStringList(data.interests, 25)
+        && isBoundedStringList(data.outingStyles, 10)
+        && data.spontaneity is string && data.spontaneity.size() <= 60
+        && data.budgetBand is string && data.budgetBand.size() <= 40
+        && data.durationPref is string && data.durationPref.size() <= 40
+        && data.travelRadiusKm is int && data.travelRadiusKm >= 1 && data.travelRadiusKm <= 100
+        && data.companyPref is string && data.companyPref.size() <= 40
+        && (!( 'cuisines' in data) || isBoundedStringList(data.cuisines, 20))
+        && (!( 'dietary' in data) || isBoundedStringList(data.dietary, 15))
+        && data.noveltyPref is string && data.noveltyPref.size() <= 40
+        && (!( 'privacyDefault' in data) || data.privacyDefault in ['private', 'friends', 'shared_album'])
+        && (!( 'notifications' in data) || data.notifications is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaved(data, userId) {
+      return data.keys().hasAll(['ownerId', 'experienceId', 'title', 'category', 'city', 'verificationStatus', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'experienceId', 'title', 'category', 'neighbourhood', 'city', 'budgetLabel', 'durationLabel', 'coverImage', 'verificationStatus', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.experienceId is string && data.experienceId.size() >= 1 && data.experienceId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category.size() <= 60
+        && isOptString(data, 'neighbourhood', 80)
+        && data.city is string && data.city.size() <= 80
+        && isOptString(data, 'budgetLabel', 60)
+        && isOptString(data, 'durationLabel', 60)
+        && isOptString(data, 'coverImage', 500)
+        && data.verificationStatus in ['verified', 'estimated', 'curated_sample']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedback(data, userId) {
+      return data.keys().hasAll(['ownerId', 'experienceId', 'type', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'experienceId', 'type', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.experienceId is string && data.experienceId.size() >= 1 && data.experienceId.size() <= 128
+        && data.type in ['love', 'not_interested', 'too_expensive', 'too_far', 'already_visited', 'more_like_this']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlan(data, userId) {
+      return data.keys().hasAll(['ownerId', 'experienceId', 'title', 'date', 'time', 'companyType', 'status', 'shareToken', 'proofStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'experienceId', 'title', 'coverImage', 'date', 'time', 'neighbourhood', 'companyType', 'groupId', 'participants', 'status', 'budgetEstimate', 'durationLabel', 'shareToken', 'notes', 'proofStatus', 'proofNote', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.experienceId is string && data.experienceId.size() >= 1 && data.experienceId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptString(data, 'coverImage', 500)
+        && data.date is string && data.date.size() <= 20
+        && data.time is string && data.time.size() <= 20
+        && isOptString(data, 'neighbourhood', 80)
+        && data.companyType in ['solo', 'friend', 'group']
+        && isOptString(data, 'groupId', 128)
+        && (!( 'participants' in data) || isBoundedStringList(data.participants, 20))
+        && data.status in ['draft', 'proposed', 'confirmed', 'completed', 'cancelled', 'rescheduled']
+        && isOptString(data, 'budgetEstimate', 60)
+        && isOptString(data, 'durationLabel', 60)
+        && data.shareToken is string && data.shareToken.size() >= 6 && data.shareToken.size() <= 64
+        && isOptString(data, 'notes', 500)
+        && data.proofStatus in ['none', 'self_reported', 'evidence_submitted', 'partner_verified']
+        && isOptString(data, 'proofNote', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'date', 'locationLabel', 'album', 'privacy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'note', 'date', 'locationLabel', 'neighbourhood', 'album', 'privacy', 'planId', 'experienceId', 'imageRef', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptString(data, 'note', 1000)
+        && data.date is string && data.date.size() <= 20
+        && data.locationLabel is string && data.locationLabel.size() <= 120
+        && isOptString(data, 'neighbourhood', 80)
+        && data.album is string && data.album.size() <= 80
+        && data.privacy in ['private', 'friends', 'shared_album']
+        && isOptString(data, 'planId', 128)
+        && isOptString(data, 'experienceId', 128)
+        && isOptString(data, 'imageRef', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriend(data, userId) {
+      return data.keys().hasAll(['ownerId', 'friendUsername', 'friendDisplayName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'friendUsername', 'friendDisplayName', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.friendUsername is string && data.friendUsername.size() >= 2 && data.friendUsername.size() <= 32
+        && data.friendDisplayName is string && data.friendDisplayName.size() >= 1 && data.friendDisplayName.size() <= 80
+        && data.status in ['pending', 'connected']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'memberUsernames', 'sharedInterests', 'budgetLimit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'memberUsernames', 'sharedInterests', 'budgetLimit', 'dietaryNotes', 'personality', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isOptString(data, 'description', 240)
+        && isBoundedStringList(data.memberUsernames, 20)
+        && isBoundedStringList(data.sharedInterests, 15)
+        && data.budgetLimit is string && data.budgetLimit.size() <= 40
+        && isOptString(data, 'dietaryNotes', 200)
+        && isOptPersonality(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidXpLedger(data, userId) {
+      return data.keys().hasAll(['ownerId', 'eventKey', 'reason', 'xpDelta', 'proofStatus', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'eventKey', 'reason', 'xpDelta', 'proofStatus', 'planId', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.eventKey is string && data.eventKey.size() >= 1 && data.eventKey.size() <= 100
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 160
+        && data.xpDelta is int && data.xpDelta > 0 && data.xpDelta <= 500
+        && data.proofStatus in ['self_reported', 'evidence_submitted', 'partner_verified', 'milestone']
+        && isOptString(data, 'planId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAchievement(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'description', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.description is string && data.description.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'createdAt'])
+        && data.reporterId is string && data.reporterId == request.auth.uid
+        && data.targetType in ['experience', 'activity', 'user']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // Minimal connection check probe (no PII)
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // Public username index (no email / phone PII)
+    match /publicUsers/{username} {
+      allow get: if isSignedIn() && username.size() >= 2 && username.size() <= 32;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidPublicUser(incoming(), username) && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && existing().uid == request.auth.uid && isValidPublicUser(incoming(), username)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'city', 'bio', 'personality']);
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    // Accepted-friends-only WhatsApp contact vault (strictly private to owner + accepted friends)
+    match /friendContacts/{contactUid} {
+      allow get: if isValidId(contactUid) && isSignedIn() && (
+        request.auth.uid == contactUid
+        || (
+          exists(/databases/$(database)/documents/friendRequests/$(pairReqId(request.auth.uid, contactUid)))
+          && get(/databases/$(database)/documents/friendRequests/$(pairReqId(request.auth.uid, contactUid))).data.status == 'accepted'
+        )
+      );
+      allow list: if false;
+      allow create, update: if isValidId(contactUid) && isOwner(contactUid)
+        && isValidFriendContact(incoming(), contactUid)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(contactUid) && isOwner(contactUid);
+    }
+
+    // Cross-user profile-based friend requests (visible only to sender & recipient)
+    match /friendRequests/{requestId} {
+      allow get, list: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn()
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isSignedIn()
+        && isValidFriendRequest(incoming())
+        && existing().toUid == request.auth.uid
+        && existing().status == 'pending'
+        && incoming().status in ['accepted', 'declined']
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Private owner profile & subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().xpTotal == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'photoUrl', 'whatsappNumber', 'onboardingCompleted', 'locationLabel', 'city', 'neighbourhood', 'personality', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['xpTotal', 'updatedAt'])
+            && incoming().xpTotal >= existing().xpTotal
+            && incoming().xpTotal <= existing().xpTotal + 500
+          )
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /preferences/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidPreferences(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      match /saved/{saveId} {
+        allow get: if isValidId(userId) && isValidId(saveId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(saveId) && isOwner(userId)
+          && isValidSaved(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(saveId) && isOwner(userId);
+      }
+
+      match /feedback/{feedbackId} {
+        allow get: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create, update: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId)
+          && isValidFeedback(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(feedbackId) && isOwner(userId);
+      }
+
+      match /plans/{planId} {
+        allow get: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(planId) && isOwner(userId)
+          && isValidPlan(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(planId) && isOwner(userId)
+          && isValidPlan(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status != 'completed' && existing().status != 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'companyType', 'groupId', 'participants', 'status', 'notes', 'proofStatus', 'proofNote', 'updatedAt']))
+            || incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'proofStatus', 'proofNote', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemory(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(memoryId) && isOwner(userId)
+          && isValidMemory(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'note', 'date', 'locationLabel', 'neighbourhood', 'album', 'privacy', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+      }
+
+      match /friends/{friendId} {
+        allow get: if isValidId(userId) && isValidId(friendId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(friendId) && isOwner(userId)
+          && isValidFriend(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(friendId) && isOwner(userId)
+          && isValidFriend(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'friendDisplayName']);
+        allow delete: if isValidId(userId) && isValidId(friendId) && isOwner(userId);
+      }
+
+      match /groups/{groupId} {
+        allow get: if isValidId(userId) && isValidId(groupId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(groupId) && isOwner(userId)
+          && isValidGroup(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(groupId) && isOwner(userId)
+          && isValidGroup(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'memberUsernames', 'sharedInterests', 'budgetLimit', 'dietaryNotes', 'personality', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(groupId) && isOwner(userId);
+      }
+
+      // Immutable XP ledger (prevents client manipulation and duplicate awards via deterministic doc ID)
+      match /xpLedger/{ledgerId} {
+        allow get: if isValidId(userId) && isValidId(ledgerId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(ledgerId) && isOwner(userId)
+          && isValidXpLedger(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Immutable achievements
+      match /achievements/{achievementId} {
+        allow get: if isValidId(userId) && isValidId(achievementId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(achievementId) && isOwner(userId)
+          && isValidAchievement(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Write-only safety reports
+    match /reports/{reportId} {
+      allow read: if false;
+      allow create: if isValidId(reportId) && isSignedIn()
+        && isValidReport(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
